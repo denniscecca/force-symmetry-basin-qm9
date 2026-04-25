@@ -1,0 +1,420 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{microtype}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!50!black,
+    citecolor=blue!50!black,
+    urlcolor=blue!50!black
+}
+
+\title{\textbf{A Force--Symmetry--Basin Representation for Interpretable Molecular Geometry on QM9}}
+\author{Dennis Ceccaroli}
+\date{April 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We introduce an interpretable force--symmetry--basin representation for molecular systems that can be discretized as graphs with three-dimensional coordinates. 
+The method is evaluated on QM9 by treating atoms as nodes, molecular relations as edges, and optimized coordinates as geometric support. 
+From this structure we derive force-like coupling proxies, local symmetry and isotropy descriptors, angular triplet features, and ratio-basin projections onto a small family of geometric constants:
+\[
+\mathcal C=
+\left\{
+\frac{1}{\phi},\phi,\phi^2,\frac{\pi}{e},\frac{e}{\pi},\sqrt2,\sqrt3,2
+\right\}.
+\]
+The objective is not to replace quantum-chemical simulation, nor to claim that these constants govern molecular structure. 
+Rather, they are used as role-dependent centroids in ratio space, allowing molecular geometry to be represented through interpretable force, symmetry, angular, and basin coordinates.
+
+On full QM9, the resulting representation reaches strong predictive performance using standard models. 
+A Random Forest obtains \(R^2\approx0.941\) on the HOMO--LUMO gap, \(R^2\approx0.959\) on LUMO, \(R^2\approx0.742\) on the dipole moment, and \(R^2\approx0.986\) on polarizability. 
+A simple tabular MLP further improves these results, reaching \(R^2\approx0.976\) on the gap, \(R^2\approx0.986\) on LUMO, \(R^2\approx0.825\) on the dipole moment, and \(R^2\approx0.995\) on polarizability. 
+The strongest descriptors are not only compositional, but also include local anisotropy, planarity, force-like coupling, and basin projections such as \(e/\pi\), \(\pi/e\), and \(2\).
+We interpret the representation as a compact, reproducible, and extensible geometric layer for molecular analysis.
+\end{abstract}
+
+\section{Introduction}
+
+Modern molecular machine learning models, especially graph neural networks and equivariant architectures, can achieve high predictive accuracy on quantum chemistry benchmarks. 
+However, their internal representations are often difficult to interpret directly in terms of geometric regimes, local symmetry, or organized force-like structure. 
+This work takes a complementary approach: instead of attempting to build a state-of-the-art molecular predictor, we construct an interpretable discretized representation of molecular organization and test whether it captures useful structure on QM9.
+
+The central idea is to represent each molecule through four coupled layers:
+\begin{enumerate}[label=(\roman*)]
+    \item a force-like proxy layer derived from atom types, distances, and local directions;
+    \item a local symmetry/isotropy layer derived from directional structure tensors;
+    \item an angular layer derived from atomic triplets;
+    \item a basin layer that projects local ratios onto a set of role-dependent geometric centroids.
+\end{enumerate}
+
+The resulting feature system is not intended as an ab initio physical force model. 
+Instead, it is an effective discretized representation: a reproducible way to map molecular graph geometry into interpretable descriptors. 
+The same framework can later be refined by replacing the present proxies with higher-fidelity physical quantities such as partial charges, bond orders, electronic densities, vibrational modes, molecular dynamics trajectories, or quantum-chemical grid fields.
+
+\section{Molecular Discretization}
+
+We represent a molecule as a discretized geometric graph
+\[
+M=(V,E,R,Z),
+\]
+where \(V\) is the set of atoms, \(E\) is the set of molecular edges, \(R=\{r_i\}_{i\in V}\) contains optimized three-dimensional coordinates \(r_i\in\mathbb R^3\), and \(Z=\{Z_i\}_{i\in V}\) contains atomic numbers.
+
+For an edge \((i,j)\in E\), define the distance and unit direction
+\[
+d_{ij}=\|r_j-r_i\|,
+\qquad
+\hat u_{ij}=\frac{r_j-r_i}{d_{ij}+\varepsilon}.
+\]
+Here \(\varepsilon>0\) is a numerical stabilizer.
+
+\section{Force-Like Proxy Layer}
+
+We define a simple force-like coupling
+\[
+C_{ij}
+=
+\log\left(
+1+\frac{Z_iZ_j}{d_{ij}^{2}+\varepsilon}
+\right).
+\]
+The corresponding directed force-line proxy is
+\[
+J_{ij}=C_{ij}\hat u_{ij}.
+\]
+For each atom \(i\), the local resultant is
+\[
+F_i=\sum_{j\in\mathcal N(i)}J_{ij},
+\]
+where \(\mathcal N(i)\) is the neighborhood of \(i\).
+
+These quantities should be interpreted as \emph{force-like proxies}, not as ab initio molecular forces. 
+They encode a local geometric coupling that combines atomic identity, distance, and direction. 
+The aim is to extract a reproducible geometric signal, not to replace first-principles molecular mechanics or quantum chemistry.
+
+From this layer we compute aggregate descriptors such as mean, standard deviation, maximum, and quantiles of \(d_{ij}\), \(C_{ij}\), \(\|J_{ij}\|\), local force norms \(\|F_i\|\), force balance, and force anisotropy.
+
+\section{Local Symmetry and Isotropy Layer}
+
+For each atom \(i\), we define a local directional structure tensor
+\[
+M_i=
+\sum_{j\in\mathcal N(i)}
+w_{ij}\,
+\hat u_{ij}\hat u_{ij}^{\top},
+\]
+where \(w_{ij}\) may be chosen as \(C_{ij}\) or as a unit weight. 
+Let
+\[
+\lambda_1(i)\leq \lambda_2(i)\leq \lambda_3(i)
+\]
+be the eigenvalues of \(M_i\). 
+We define local isotropy as
+\[
+I_i
+=
+\frac{1}{
+1+
+\frac{\operatorname{std}(\lambda(i))}
+{\operatorname{mean}(\lambda(i))+\varepsilon}
+},
+\]
+and local anisotropy as
+\[
+A_i
+=
+\frac{\lambda_{\max}(i)-\lambda_{\min}(i)}
+{\lambda_{\max}(i)+\varepsilon}.
+\]
+
+Additional descriptors are used to capture linearity and planarity:
+\[
+L_i
+=
+\frac{\lambda_3(i)-\lambda_2(i)}
+{\lambda_3(i)+\varepsilon},
+\qquad
+P_i
+=
+\frac{\lambda_2(i)-\lambda_1(i)}
+{\lambda_3(i)+\varepsilon}.
+\]
+These measures allow us to distinguish locally isotropic, line-like, plane-like, and anisotropic molecular regions.
+
+\section{Angular Triplet Layer}
+
+For each atomic triplet \(i-j-k\), with \(j\) as the central atom, we compute
+\[
+\theta_{ijk}
+=
+\arccos
+\left(
+\frac{
+(r_i-r_j)\cdot(r_k-r_j)
+}{
+\|r_i-r_j\|\,\|r_k-r_j\|+\varepsilon
+}
+\right).
+\]
+From the distribution of angles we compute statistics and residuals relative to chemically meaningful geometries:
+\[
+\Delta_{\mathrm{tet}}=|\theta-109.47^\circ|,
+\qquad
+\Delta_{\mathrm{planar}}=|\theta-120^\circ|,
+\qquad
+\Delta_{\mathrm{linear}}=|\theta-180^\circ|.
+\]
+This angular layer is the most direct local ``origami'' component of the representation: it measures how local molecular neighborhoods fold, open, flatten, or align.
+
+\section{Ratio-Basin Layer}
+
+We define the set of ratio centroids
+\[
+\mathcal C=
+\left\{
+\frac{1}{\phi},
+\phi,
+\phi^2,
+\frac{\pi}{e},
+\frac{e}{\pi},
+\sqrt2,
+\sqrt3,
+2
+\right\},
+\qquad
+\phi=\frac{1+\sqrt5}{2}.
+\]
+These constants are not imposed as molecular laws. 
+They are used as reference centroids in ratio space.
+
+Given a positive local ratio \(R\), its soft membership score relative to a centroid \(c\in\mathcal C\) is
+\[
+S_c(R)
+=
+\exp\left(
+-\frac{\log^2(R/c)}{\sigma^2}
+\right).
+\]
+The log-space form treats compression and expansion symmetrically. 
+The scores are normalized across centroids, producing a soft basin distribution
+\[
+P_{\mathcal C}(R)
+=
+\frac{S_c(R)}
+{\sum_{c'\in\mathcal C}S_{c'}(R)}.
+\]
+
+We apply this basin projection to multiple families of ratios:
+\begin{align*}
+R^{(d)}_{ij} &= \frac{d_{ij}}{\langle d\rangle_M},\\
+R^{(C)}_{ij} &= \frac{C_{ij}}{\langle C\rangle_M},\\
+R^{(J)}_{ij} &= \frac{\|J_{ij}\|}{\langle \|J\|\rangle_M},\\
+R^{(\theta)}_{ijk} &= \frac{\theta_{ijk}}{\langle\theta\rangle_M}.
+\end{align*}
+For each molecule we compute basin scores, dominant basins, basin-lock, and basin entropy.
+
+\section{Connection with an Effective ECR Interpretation}
+
+The present representation can be interpreted as an effective discretized layer compatible with the ECR nucleus
+\[
+E_C=\beta\Phi^2K.
+\]
+In this work the connection is interpretive rather than dynamical:
+\begin{itemize}
+    \item \(\Phi\) may be read as coherent regime-lock or local readability;
+    \item \(K\) may be read as curvature, anisotropy, or deformation of local organization;
+    \item \(\Xi\) may be approximated as entropic coherence of basin distributions;
+    \item \(T\) may be approximated as effective dispersion of force, angle, or basin structure.
+\end{itemize}
+
+For a molecule-level basin distribution \(P_{\mathrm{basin}}\), we define a static entropic-coherence proxy
+\[
+\Xi_{\mathrm{static}}
+=
+1-
+\frac{
+H(P_{\mathrm{basin}})
+}{
+\log|\mathcal C|
+},
+\qquad
+H(P)=-\sum_c P_c\log(P_c+\varepsilon).
+\]
+A static dispersion proxy may be written schematically as
+\[
+T_{\mathrm{static}}
+\sim
+H(P_{\mathrm{basin}})
++
+\operatorname{Var}(\|J\|)
++
+\operatorname{Var}(\theta).
+\]
+This is not thermodynamic temperature. 
+It is an effective measure of structural dispersion in the discretized representation. 
+A genuinely dynamical temperature would require time-resolved information such as molecular dynamics, vibrational modes, or repeated perturbations.
+
+\section{Experimental Setup}
+
+We evaluate the representation on QM9. 
+The selected targets are:
+\begin{itemize}
+    \item dipole moment \(\mu\);
+    \item polarizability \(\alpha\);
+    \item LUMO energy;
+    \item HOMO--LUMO gap.
+\end{itemize}
+
+The full derived table contains one molecular row per QM9 molecule and a set of force, symmetry, angular, basin, and chemical descriptors. 
+We evaluate standard machine learning models:
+\begin{itemize}
+    \item Random Forest;
+    \item tabular MLP;
+    \item CNN1D over ordered feature blocks;
+    \item global-fusion and residual variants as ablations.
+\end{itemize}
+
+The aim is not to outperform state-of-the-art equivariant molecular networks, but to test whether the proposed representation is predictive and interpretable.
+
+\section{Results}
+
+Table~\ref{tab:main-results} reports the main predictive results on full QM9.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Model & Gap \(R^2\) & Gap MAE & LUMO \(R^2\) & LUMO MAE & \(\mu\) \(R^2\) & \(\mu\) MAE & \(\alpha\) \(R^2\) & \(\alpha\) MAE \\
+\midrule
+Random Forest & 0.9409 & 0.2154 & 0.9592 & 0.1728 & 0.7422 & 0.5157 & 0.9861 & 0.6070 \\
+MLP & 0.9755 & 0.1429 & 0.9857 & 0.1068 & 0.8253 & 0.4383 & 0.9951 & 0.3789 \\
+CNN1D & 0.9426 & 0.2189 & 0.9639 & 0.1699 & 0.7262 & 0.5617 & 0.9917 & 0.5074 \\
+Fusion variants & \multicolumn{8}{c}{did not improve over the MLP baseline in the present run} \\
+\bottomrule
+\end{tabular}
+\caption{Predictive performance of the force--symmetry--basin representation on full QM9. MAE values are reported in the units of the corresponding QM9 target.}
+\label{tab:main-results}
+\end{table}
+
+The MLP substantially improves over Random Forest and CNN1D on all selected targets. 
+This suggests that the force--symmetry--basin representation contains strong nonlinear predictive structure, but that it is better treated as a tabular feature representation than as a one-dimensional convolutional signal.
+
+\section{Feature Interpretation}
+
+For the HOMO--LUMO gap, the strongest correlating descriptors include:
+\begin{itemize}
+    \item local planarity dispersion;
+    \item mean local anisotropy;
+    \item mean covalent radius;
+    \item degree variance;
+    \item hydrogen count or hydrogen fraction;
+    \item heavy-atom fraction;
+    \item mean force-like coupling;
+    \item mean force-line norm.
+\end{itemize}
+
+The qualitative interpretation is:
+\begin{itemize}
+    \item low-gap molecules tend to have stronger coupling, larger heavy-atom contribution, and more anisotropic or complex local structure;
+    \item high-gap molecules tend to be lighter, more hydrogen-rich, and less strongly coupled on average.
+\end{itemize}
+
+Basin descriptors also contribute. 
+In particular, basin projections involving \(e/\pi\), \(\pi/e\), and \(2\) appear among informative descriptors for gap and LUMO. 
+This supports the role-dependent interpretation: constants do not govern the molecule globally, but different ratio families may organize around different effective centroids.
+
+\section{Ablation Notes}
+
+Several refinements were tested:
+\begin{itemize}
+    \item inserting ECR-like gates directly into graph neural message passing;
+    \item adding dynamic ECR descriptors into a GNN readout;
+    \item residual ECR correction of GNN predictions;
+    \item CNN1D over ordered feature blocks;
+    \item global Origami--Unity feature fusion.
+\end{itemize}
+
+In the present experiments, these variants did not outperform the simple tabular MLP on the derived force--symmetry--basin representation. 
+This is informative: the representation is useful, but forcing it into message passing or artificial convolutional locality may degrade performance. 
+The most effective model so far is the simplest one: a dense tabular network over the complete interpretable descriptor set.
+
+\section{Limitations}
+
+The present implementation is intentionally proxy-based. 
+The force-like coupling \(C_{ij}\) and directed line \(J_{ij}\) are not physical molecular forces computed from an electronic Hamiltonian. 
+They are interpretable geometric proxies derived from atom type and distance.
+
+The QM9 targets are quantum-chemical reference values, not experimental measurements. 
+Therefore, this work does not estimate the intrinsic error of DFT itself. 
+It estimates how much of the target structure can be recovered from a discretized geometric representation.
+
+The feature set is aggregated at the molecule level. 
+This makes the representation compact and interpretable, but it inevitably loses fine-grained geometric information that modern 3D equivariant networks can exploit. 
+Accordingly, this work should be read as an interpretable representation study, not as a state-of-the-art benchmark claim.
+
+\section{Future Work}
+
+Future versions can replace the present proxies with higher-fidelity physical observables:
+\begin{itemize}
+    \item partial atomic charges;
+    \item bond orders;
+    \item electronic density samples;
+    \item DFT grid-derived local fields;
+    \item vibrational normal modes;
+    \item molecular dynamics trajectories;
+    \item experimental IR spectra;
+    \item higher-level quantum chemistry references.
+\end{itemize}
+
+With time-resolved or perturbative data, the static notions of basin entropy and dispersion could be replaced by genuinely dynamical ECR quantities:
+\[
+\Xi(t)
+\quad\text{and}\quad
+T(t)\propto\frac{d}{dt}E_{\mathrm{disp}}(t).
+\]
+This would turn the present representation from a static discretized slice into a dynamical force--symmetry--basin field.
+
+\section{Reproducibility}
+
+The pipeline is designed to be reproducible:
+\begin{enumerate}
+    \item load QM9;
+    \item compute force-like coupling and force-line descriptors;
+    \item compute local symmetry tensors and angular descriptors;
+    \item project local ratios onto basin centroids;
+    \item save a molecule-level CSV;
+    \item train Random Forest or MLP models;
+    \item analyze feature correlations and target-dependent regimes.
+\end{enumerate}
+
+The code can be distributed as a small set of scripts:
+\begin{itemize}
+    \item \texttt{qm9\_force\_basin\_symmetry\_probe.py};
+    \item \texttt{qm9\_force\_basin\_analyze.py};
+    \item \texttt{qm9\_force\_basin\_neural\_probe.py};
+    \item optional ablation scripts for fusion and residual variants.
+\end{itemize}
+
+\section{Conclusion}
+
+We introduced a force--symmetry--basin representation for molecular systems discretized as graphs with three-dimensional coordinates. 
+The method derives interpretable descriptors from force-like couplings, local symmetry tensors, angular triplets, and ratio-basin projections.
+
+On full QM9, the representation is strongly predictive when combined with standard machine learning models, especially a tabular MLP. 
+At the same time, the descriptors remain interpretable: the HOMO--LUMO gap is associated with local anisotropy, planarity, heavy-atom content, force-like coupling, and basin organization. 
+
+The contribution is therefore not a replacement for quantum chemistry or state-of-the-art equivariant neural networks, but an interpretable geometric layer that can be reproduced, inspected, and extended toward more physically realistic simulations.
+
+\end{document}

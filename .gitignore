@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.Python
+.venv/
+venv/
+env/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# PyTorch / checkpoints
+*.pt
+*.pth
+*.ckpt
+
+# Data / generated outputs
+qm9_data/
+outputs/
+data/
+results/full/
+*.log
+
+# Large generated CSVs
+qm9_force_basin_molecule_summary.csv
+qm9_force_basin_edge_sample.csv
+qm9_force_basin_atom_sample.csv
+
+# OS/editor
+.DS_Store
+.vscode/
+.idea/
